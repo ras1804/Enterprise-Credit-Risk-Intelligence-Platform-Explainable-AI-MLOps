@@ -1,0 +1,9 @@
+project:
+  name: Credit Risk Intelligencce Platform
+
+data:
+  raw_data_path: data/raw/credit_risk_dataset.csv
+  interim_data_path: data/interim/
+  processed_data_path: data/processed/
+  test_size: 0.2
+  random_state: 42

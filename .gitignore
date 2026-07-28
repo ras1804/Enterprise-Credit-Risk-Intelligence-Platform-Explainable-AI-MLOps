@@ -1,0 +1,18 @@
+# Virtual environment
+myenv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Logs
+logs/
+
+# Artifacts
+artifacts/
+
+# Data
+data/raw
