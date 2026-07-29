@@ -1,9 +1,17 @@
 project:
-  name: Credit Risk Intelligencce Platform
+  name: Credit Risk Intelligence Platform
 
 data:
   raw_data_path: data/raw/credit_risk_dataset.csv
   interim_data_path: data/interim/
   processed_data_path: data/processed/
+
+training:
   test_size: 0.2
   random_state: 42
+
+validation:
+  min_age: 18
+  max_age: 100
+  min_income: 0
+  max_emp_length: 60
