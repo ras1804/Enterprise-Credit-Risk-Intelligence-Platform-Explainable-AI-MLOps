@@ -45,3 +45,8 @@ validation:
     cb_person_default_on_file:
       - Y
       - N
+
+feature_engineering:
+  missing_values:
+    numeric_strategy: median
+    categorical_strategy: most_frequent
