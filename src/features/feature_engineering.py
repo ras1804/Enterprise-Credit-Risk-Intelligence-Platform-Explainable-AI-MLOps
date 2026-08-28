@@ -215,6 +215,7 @@ class FeatureEngineering(BaseEstimator, TransformerMixin):
     def fit(
         self,
         X: pd.DataFrame,
+        y = None,
     ):
 
         logger.info(
@@ -253,11 +254,12 @@ class FeatureEngineering(BaseEstimator, TransformerMixin):
         )
 
 
-    def fit_transform(
-        self,
-        X: pd.DataFrame,
-    ) -> pd.DataFrame:
+    # def fit_transform(
+    #     self,
+    #     X: pd.DataFrame,
+    #     y=None,
+    # ) -> pd.DataFrame:
 
-        self.fit(X)
+    #     self.fit(X,y)
 
-        return self.transform(X)
+    #     return self.transform(X)
