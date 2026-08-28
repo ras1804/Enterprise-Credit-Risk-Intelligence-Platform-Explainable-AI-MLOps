@@ -9,12 +9,12 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer
 from sklearn.preprocessing import OneHotEncoder
 from sklearn.preprocessing import StandardScaler
-
+from sklearn.base import BaseEstimator, TransformerMixin
 
 logger = logging.getLogger(__name__)
 
 
-class FeatureEngineering:
+class FeatureEngineering(BaseEstimator, TransformerMixin):
     """
     Responsible for transforming validated data into
     machine-learning-ready features.
