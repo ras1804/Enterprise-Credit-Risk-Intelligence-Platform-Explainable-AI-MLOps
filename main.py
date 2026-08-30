@@ -1,26 +1,39 @@
-import logging
-
-import mlflow
-import mlflow.sklearn
 import pandas as pd
+import logging
+import matplotlib.pyplot as plt
 
 import src.utils.logger
 
-from sklearn.model_selection import train_test_split
-
 from src.data.data_ingestion import DataIngestion
+from src.utils.config import load_params
 from src.data.data_validation import DataValidation
 from src.features.feature_engineering import FeatureEngineering
-from src.models.evaluation import evaluate_classification_model
+
+from sklearn.model_selection import train_test_split
+
 from src.models.logistic_regression import (
     build_logistic_regression_pipeline,
 )
+
 from src.models.xgboost_model import (
     build_xgboost_pipeline,
     optimize_xgboost,
 )
-from src.utils.config import load_params
 
+from src.models.evaluation import (
+    evaluate_classification_model,
+)
+
+from src.explainability.shap_explainer import (
+    SHAPExplainer,
+)
+
+import mlflow
+import mlflow.sklearn
+
+from src.scorecard.scorecard import WOETransformer
+from src.scorecard.scorecard import CreditScorecard
+import shap
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +108,68 @@ def main():
         X_test.shape,
     )
 
+
+    # ==========================================================
+    # TRADITIONAL CREDIT SCORECARD
+    # ==========================================================
+
+    logger.info("Starting traditional credit scorecard analysis.")
+
+    scorecard_features = X_train.select_dtypes(
+        include=["number"]
+    ).columns.tolist()
+
+    woe_transformer = WOETransformer(
+        n_bins=10,
+        smoothing=0.5,
+    )
+
+    woe_transformer.fit(
+        X_train[scorecard_features],
+        y_train,
+    )
+
+    iv_table = woe_transformer.get_iv()
+
+    logger.info("Credit scorecard Information Value:")
+    logger.info("\n%s", iv_table)
+
+    print("\n===== CREDIT SCORECARD INFORMATION VALUE =====")
+    print(iv_table)
+
+    scorecard = CreditScorecard(
+        base_score=600,
+        base_odds=50,
+        pdo=20,
+    )
+
+    sample_probability = 0.20
+
+    sample_score = scorecard.probability_to_score(
+        sample_probability
+    )
+
+    sample_rating = scorecard.score_to_rating(
+        sample_score
+    )
+
+    logger.info(
+        "Example credit score: %.2f | Rating: %s",
+        sample_score,
+        sample_rating,
+    )
+
+    print("\n===== CREDIT SCORECARD =====")
+    print(
+        f"Example Default Probability: "
+        f"{sample_probability:.2%}"
+    )
+    print(
+        f"Credit Score: {sample_score:.2f}"
+    )
+    print(
+        f"Risk Rating: {sample_rating}"
+    )
 
     # ==========================================================
     # 7. MLFLOW EXPERIMENT
@@ -289,6 +364,89 @@ def main():
             "XGBoost model logged to MLflow."
         )
 
+
+    # ==========================================================
+    # SHAP EXPLAINABILITY
+    # ==========================================================
+
+    logger.info(
+        "Starting SHAP explainability analysis."
+    )
+
+    shap_explainer = SHAPExplainer(
+        xgboost_model
+    )
+
+    # Fit SHAP explainer
+    shap_explainer.fit(X_train)
+
+    # ----------------------------------------------------------
+    # GLOBAL EXPLANATION
+    # ----------------------------------------------------------
+
+    global_importance, shap_values = (
+        shap_explainer.explain_global(X_test)
+    )
+
+    logger.info(
+        "Top SHAP features:\n%s",
+        global_importance.head(10).to_string(
+            index=False
+        ),
+    )
+
+    # Save global feature importance
+    global_importance.to_csv(
+        "global_shap_importance.csv",
+        index=False,
+    )
+
+    # ----------------------------------------------------------
+    # CUSTOMER-LEVEL EXPLANATION
+    # ----------------------------------------------------------
+
+    customer = X_test.iloc[[0]]
+
+    customer_explanation = (
+        shap_explainer.explain_customer(
+            customer
+        )
+    )
+
+    logger.info(
+        "Customer-level SHAP explanation generated."
+    )
+
+    customer_explanation.to_csv(
+        "customer_shap_explanation.csv",
+        index=False,
+    )
+
+    # ----------------------------------------------------------
+    # SHAP SUMMARY PLOT
+    # ----------------------------------------------------------
+
+    plt.figure()
+
+    shap.summary_plot(
+        shap_values,
+        shap_explainer._transform_data(X_test),
+        feature_names=shap_explainer.feature_names,
+        show=False,
+    )
+
+    plt.tight_layout()
+
+    plt.savefig(
+        "shap_summary.png",
+        bbox_inches="tight",
+    )
+
+    plt.close()
+
+    logger.info(
+        "SHAP summary plot saved successfully."
+    )
 
     # ==========================================================
     # 10. MODEL COMPARISON
