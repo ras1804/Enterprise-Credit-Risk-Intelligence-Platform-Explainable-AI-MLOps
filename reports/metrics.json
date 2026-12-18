@@ -1,0 +1,22 @@
+{
+  "best_model": "XGBoost",
+  "selection_metric": "roc_auc",
+  "models": {
+    "Logistic Regression": {
+      "cv_roc_auc": 0.8769712382630651,
+      "test_roc_auc": 0.8768506418269285,
+      "test_pr_auc": 0.7247797890241423,
+      "test_precision": 0.7624413145539906,
+      "test_recall": 0.5726375176304654,
+      "test_f1": 0.6540475231574708
+    },
+    "XGBoost": {
+      "cv_roc_auc": 0.9454571299536422,
+      "test_roc_auc": 0.9522831313489173,
+      "test_pr_auc": 0.9113796218385966,
+      "test_precision": 0.9659926470588235,
+      "test_recall": 0.7411847672778561,
+      "test_f1": 0.8387869114126097
+    }
+  }
+}

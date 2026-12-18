@@ -9,6 +9,37 @@ data:
 training:
   test_size: 0.2
   random_state: 42
+  # Folds used to compare models on the training set only.
+  # The test set is never used to pick the best model.
+  cv_folds: 3
+  selection_metric: roc_auc
+  # Raw training rows logged with each run as SHAP background data.
+  shap_background_size: 200
+
+mlflow:
+  # Overridable with the MLFLOW_TRACKING_URI environment variable.
+  tracking_uri: sqlite:///mlflow.db
+  experiment_name: credit-risk-model-comparison
+  registered_model_name: credit-risk-model
+  champion_alias: champion
+
+scorecard:
+  base_score: 600
+  base_odds: 50
+  pdo: 20
+  woe_bins: 10
+  woe_smoothing: 0.5
+  # Ratings are defined on probability of default and converted
+  # into score cut-offs, so score, PD and rating always agree.
+  rating_bands:
+    - max_pd: 0.05
+      rating: Low Risk
+    - max_pd: 0.15
+      rating: Moderate Risk
+    - max_pd: 0.30
+      rating: High Risk
+    - max_pd: 1.0
+      rating: Very High Risk
 
 validation:
   min_age: 18

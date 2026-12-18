@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Credit Risk Platform Explained</title>
+<meta name="claude:search" content="A long study guide that explains a credit risk default prediction project end to end: the problem, the pipeline, the credit score and the results. Most of it teaches SHAP explainable AI from first principles, with a waterfall chart of one applicant's explanation and an editable Shapley value calculator. Reads like a technical report with code excerpts and viva questions.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, exact study guide; every number from the project's own runs.
+   IDEA: an audit report of one credit decision, opened up line by line.
+   PICTURE: the waterfall that walks one applicant from the base value to their PD.
+   COLOUR and TYPE: white and ink, slate; red raises risk, blue lowers it (SHAP's own colours); yellow slab on the key figure only. Manrope.
+   LAYOUT: figure first, then sections with plain headings, tables and code. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#e8ebee);--mute:light-dark(#56606b,#9aa4ae);
+--line:light-dark(#dfe3e7,#2a3038);--soft:light-dark(#f4f6f8,#171c22);--slab:#ffd84a;
+--up:light-dark(#d81b55,#ff5c8a);--down:light-dark(#1572d3,#5aa9ff);--code:light-dark(#f4f6f8,#0b0f13)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Manrope,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1000px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;font-weight:800;margin:0 0 12px;text-wrap:balance}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15;font-weight:800;margin:56px 0 12px;text-wrap:balance}
+h3{font-size:19px;margin:32px 0 8px;font-weight:700}
+p,li{max-width:70ch}
+.lede{font-size:18px;color:var(--mute);max-width:62ch}
+.mute{color:var(--mute)}
+nav.scroll{display:flex;gap:8px;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg);white-space:nowrap}
+nav a{color:var(--ink);text-decoration:none;padding:8px 12px;border-radius:999px;border:1px solid var(--line);font-size:14px}
+nav a:hover,nav a:focus-visible{border-color:var(--ink)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:24px 0}
+.kpi{border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.kpi b{display:block;font-size:clamp(26px,3.4vw,34px);line-height:1.1}
+.kpi.key b{background:var(--slab);color:#101418;display:inline-block;padding:0 8px;border-radius:4px}
+.kpi span{font-size:14px;color:var(--mute)}
+.fig{position:relative;min-height:440px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.cap{font-size:14px;color:var(--mute);margin-top:8px}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:15px}
+th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{font-weight:700;background:var(--soft)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.up{color:var(--up);font-weight:700}.down{color:var(--down);font-weight:700}
+pre{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:14px;font:13.5px/1.5 ui-monospace,Consolas,monospace;overflow-x:auto}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.92em;overflow-wrap:anywhere}
+.eq{background:var(--soft);border-left:3px solid var(--ink);padding:10px 14px;margin:12px 0;font-size:17px;overflow-x:auto}
+.incode{border:1px solid var(--line);border-radius:10px;margin:22px 0;overflow:hidden}
+.incode h4{margin:0;padding:9px 14px;background:var(--soft);font-size:14px;font-weight:700;border-bottom:1px solid var(--line)}
+.incode pre{margin:0;border:0;border-radius:0}
+.incode ul{margin:10px 0;padding:0 16px 0 34px;font-size:15px}.incode li{margin:3px 0}
+.incode table{margin:0}
+.note{border:1px solid var(--line);border-left:4px solid var(--slab);border-radius:8px;padding:12px 16px;margin:16px 0}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;margin:16px 0}
+.flow div{flex:1 1 150px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:14px;position:relative}
+.flow div b{display:block;font-size:15px}
+.flow div code{font-size:12px}
+.calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:12px 0}
+.calc label{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:15px}
+.calc input{width:80px;font:16px Manrope,sans-serif;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);text-align:right}
+input:focus-visible,button:focus-visible{outline:2px solid var(--down);outline-offset:2px}
+button{font:600 15px Manrope,sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+details{border:1px solid var(--line);border-radius:8px;padding:10px 16px;margin:8px 0}
+summary{cursor:pointer;font-weight:700;min-height:28px}
+img{max-width:100%;height:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}html{scroll-padding-top:72px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:no-preference){.bar{transition:opacity .4s}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band" style="padding-bottom:12px"><div class="wrap">
+<h1>Why the model said 17.9%: the Credit Risk Platform, explained</h1>
+<p class="lede">A study guide to your own project. It covers what the platform does and why, how each stage works, and SHAP from first principles up to the level you need to defend every SHAP result in the viva. Every number comes from your project's runs.</p>
+</div></header>
+<nav class="scroll" aria-label="Sections">
+<a href="#summary">Summary</a><a href="#problem">Problem</a><a href="#how">How it works</a><a href="#steps">Results by step</a><a href="#score">Score</a><a href="#results">Results</a><a href="#shap1">SHAP basics</a><a href="#shapley">Shapley values</a><a href="#shap3">From Shapley to SHAP</a><a href="#compute">Computing it</a><a href="#units">Log-odds</a><a href="#plots">Reading plots</a><a href="#code">Your code</a><a href="#yours">Your findings</a><a href="#limits">Limits</a><a href="#mlops">MLOps</a><a href="#viva">Viva Q&amp;A</a><a href="#glossary">Glossary</a>
+</nav>
+<main class="band"><div class="wrap">
+
+<section id="summary">
+<div class="fig" id="wf" role="img" aria-label="Waterfall chart: base value -1.375 log-odds, contributions of each feature, final prediction -1.525 log-odds which is a 17.9% probability of default"><svg id="wfs"></svg></div>
+<p class="cap">The first applicant in the test set, explained by SHAP. The model starts from its average output (the base value, about 20.2% PD). Each feature then pushes the prediction up (red) or down (blue) on the log-odds scale. The final PD is 17.9%: a score of 531 and a High Risk rating. The applicant did not default. This chart is the core idea of the whole guide.</p>
+
+<h2>The project in one minute</h2>
+<p>The <b>Enterprise Credit Risk Intelligence Platform</b> takes a loan application and estimates the <b>probability that the borrower will default</b> (PD). It turns that probability into a <b>credit score</b> and a <b>risk rating</b> a lender can act on, and it <b>explains</b> the decision feature by feature with SHAP. Everything around the model is engineered to be reproducible and deployable: config-driven validation, MLflow tracking and a model registry, DVC, tests, CI, Docker and a Streamlit app.</p>
+<div class="kpis">
+<div class="kpi key"><b>0.952</b><span>Test ROC-AUC of the XGBoost champion (logistic regression: 0.877)</span></div>
+<div class="kpi"><b>0.911</b><span>Test PR-AUC (logistic regression: 0.725)</span></div>
+<div class="kpi"><b>1.3% → 87.3%</b><span>Observed default rate, Low Risk band to Very High Risk band</span></div>
+<div class="kpi"><b>32,409</b><span>Loans after cleaning; 21.87% defaulted</span></div>
+</div>
+<div class="incode"><h4>In the code · <code>main.py</code></h4><pre>def main():
+    params = load_params(); configure_mlflow(params)                       # 1. config
+    df = DataIngestion(params).run()                                       # 2. load
+    df = DataValidation(df, params).run()                                  # 3. report issues
+    df = cleaner.remove_invalid_records(cleaner.remove_duplicates(df))     # 4. clean
+    X_train, X_test, y_train, y_test = train_test_split(..., stratify=y)   # 6. split
+    woe_transformer.fit(X_train, y_train)                                  # 7. IV analysis
+    # 9. logistic regression and 10. XGBoost, each inside mlflow.start_run()
+    best_model_name = max(candidates, key=lambda n: candidates[n][&quot;cv_score&quot;])  # 11.
+    register_champion(best[&quot;model_info&quot;], params)
+    shap_explainer = SHAPExplainer(best[&quot;model&quot;]).fit(X_train)             # 12. SHAP
+    json.dump(metrics_report, file, indent=2)                              # 13. metrics.json</pre><ul><li>One function runs the whole study from top to bottom. The numbers match the section comments inside <code>main.py</code> (condensed here).</li><li>Every setting comes from <code>params</code>, loaded once from <code>params.yaml</code> by <code>src/utils/config.py</code>.</li></ul></div>
+</section>
+
+<section id="problem">
+<h2>What problem it solves, and why it is needed</h2>
+<p><b>The business problem.</b> A lender loses money when a borrower does not repay. This is <i>credit risk</i>. Before approving a loan, the lender wants a number: how likely is this applicant to default? Under the Basel II framework, banks on the internal ratings-based approach estimate a PD for each exposure, and that PD feeds into how much capital they must hold. In retail lending, the PD also drives approve or decline, pricing and portfolio monitoring.</p>
+<p><b>Why a plain model is not enough.</b> Three gaps exist, and the platform closes each one:</p>
+<table class="stack"><thead><tr><th>Gap</th><th>Why it matters</th><th>What the platform does</th></tr></thead><tbody>
+<tr><td>Accuracy vs. transparency</td><td>Traditional scorecards (logistic regression on binned attributes) are easy to read but less accurate. Gradient-boosted trees are more accurate but are black boxes. The EU AI Act classes AI that assesses creditworthiness as high-risk.</td><td>Trains both models, picks the better one by cross-validation, and explains the chosen model with SHAP.</td></tr>
+<tr><td>Probability vs. business language</td><td>Loan officers work with scores, cut-offs and grades, not raw probabilities.</td><td>Converts PD to a points-based score (600 points at 50:1 odds, 20 points to double the odds) and four ratings that always agree with the PD.</td></tr>
+<tr><td>Model vs. system</td><td>The model is a small part of a real ML system. Without validation, tracking, versioning, tests and deployment, "hidden technical debt" builds up.</td><td>One config file, MLflow, DVC, pytest, GitHub Actions, Docker and a Streamlit app.</td></tr>
+</tbody></table>
+<div class="incode"><h4>In the code · where each gap is closed</h4><ul><li><b>Accuracy vs. transparency:</b> <code>src/models/logistic_regression.py</code> and <code>xgboost_model.py</code>, champion selection in <code>main.py</code> step 11, explanations in <code>src/explainability/shap_explainer.py</code>.</li><li><b>Probability vs. business language:</b> class <code>CreditScorecard</code> in <code>src/scorecard/scorecard.py</code>, used by <code>app.py</code>.</li><li><b>Model vs. system:</b> <code>params.yaml</code> and <code>config.py</code>, the MLflow calls in <code>main.py</code>, <code>dvc.yaml</code>, <code>tests/</code>, <code>.github/workflows/ci.yaml</code>, <code>Dockerfile</code>.</li></ul></div>
+</section>
+
+<section id="how">
+<h2>How it works, stage by stage</h2>
+<p><code>python main.py</code> (or <code>dvc repro</code>) runs the whole flow. The Streamlit app then serves whichever model holds the <code>champion</code> alias.</p>
+<div class="flow" aria-label="Pipeline stages in order">
+<div><b>Ingest</b>CSV, 32,581 rows<br><code>data_ingestion.py</code></div>
+<div><b>Validate</b>rules from params.yaml<br><code>data_validation.py</code></div>
+<div><b>Clean</b>drop 165 duplicates, 7 invalid<br><code>feature_engineering.py</code></div>
+<div><b>Split</b>80/20, stratified, seed 42<br><code>main.py</code></div>
+<div><b>WOE / IV</b>scorecard analysis<br><code>scorecard.py</code></div>
+<div><b>Train</b>LR + tuned XGBoost<br><code>models/</code></div>
+<div><b>Select</b>best 3-fold CV ROC-AUC<br>MLflow registry</div>
+<div><b>Explain</b>SHAP global + local<br><code>shap_explainer.py</code></div>
+<div><b>Serve</b>PD, score, rating, reasons<br><code>app.py</code></div>
+</div>
+<table class="stack"><thead><tr><th>Stage</th><th>What happens and how</th></tr></thead><tbody>
+<tr><td>Data</td><td>Kaggle Credit Risk Dataset: 11 attributes (age, income, home ownership, employment length, loan intent, loan grade, amount, interest rate, loan-to-income ratio, previous default on file, credit-history length) plus target <code>loan_status</code> (1 = default).</td></tr>
+<tr><td>Validation and cleaning</td><td>Rules live once in <code>params.yaml</code>: age 18–100, income ≥ 0, employment 0–60 years and ≤ age, interest 0–30%, amount ≥ 1, credit history ≤ age, categories from allowed lists. Cleaning drops exact duplicates (165) and rule-breaking rows (5 with age &gt; 100, 2 with employment of 123 years), leaving 32,409. Missing values are <i>not</i> dropped (895 employment lengths, 3,116 interest rates). They are imputed inside the model pipeline.</td></tr>
+<tr><td>Split</td><td>Train 25,927 (5,670 defaults) and test 6,482 (1,418 defaults). The split is stratified so both keep the ~21.9% default rate. The test set is used only for final reporting.</td></tr>
+<tr><td>Feature engineering</td><td>A custom scikit-learn transformer adds <code>person_income_log = log(1 + income)</code>. Eight numeric columns are median-imputed and standardised. Four categorical columns are filled with the most frequent value and one-hot encoded, with unknown categories ignored. The result is <b>27 model features</b>: 8 numeric plus 19 one-hot (4 home ownership, 6 intent, 7 grade, 2 previous default). Because the transformer sits inside the pipeline, it is refitted in every CV fold, so no leakage.</td></tr>
+<tr><td>WOE / IV</td><td>Each attribute is split into up to 10 quantile bins (categories are their own bins, missing gets a bin). Weight of Evidence = ln(%good / %bad) per bin, with smoothing 0.5. Information Value sums (%good − %bad) × WOE. This is the classical scorecard view, used as an interpretable reference.</td></tr>
+<tr><td>Models</td><td>Logistic regression (max 1,000 iterations) vs. XGBoost tuned with <code>RandomizedSearchCV</code> (10 configurations, 3-fold CV, ROC-AUC). Chosen settings: 200 trees, depth 4, learning rate 0.2, subsample 0.9, colsample 0.9, min_child_weight 3.</td></tr>
+<tr><td>Selection and registry</td><td>The higher cross-validated ROC-AUC wins (XGBoost 0.945 vs 0.877). The winner is registered as <code>credit-risk-model</code> and the <code>champion</code> alias points to it (currently version 1).</td></tr>
+<tr><td>Explainability</td><td>SHAP TreeExplainer for XGBoost (LinearExplainer if logistic regression ever wins). Outputs: <code>global_shap_importance.csv</code>, <code>customer_shap_explanation.csv</code>, <code>shap_summary.png</code>.</td></tr>
+<tr><td>App</td><td>Streamlit form bounded by the same rules. The loan-to-income ratio is derived from amount ÷ income. The app shows PD, score, rating and the ten largest SHAP contributions.</td></tr>
+</tbody></table>
+<div class="incode"><h4>In the code · <code>xgboost_model.py</code> and <code>feature_engineering.py</code></h4><pre># Every model is a two-step scikit-learn Pipeline
+pipeline = Pipeline(steps=[
+    (&quot;features&quot;, FeatureEngineering(params)),        # log-income, impute, scale, one-hot
+    (&quot;model&quot;, XGBClassifier(objective=&quot;binary:logistic&quot;, eval_metric=&quot;logloss&quot;)),
+])                                                   # logistic_regression.py: LogisticRegression(max_iter=1000)
+
+# Inside FeatureEngineering
+X[&quot;person_income_log&quot;] = np.log1p(X[&quot;person_income&quot;])
+numeric  = Pipeline([(&quot;imputer&quot;, SimpleImputer(strategy=&quot;median&quot;)), (&quot;scaler&quot;, StandardScaler())])
+category = Pipeline([(&quot;imputer&quot;, SimpleImputer(strategy=&quot;most_frequent&quot;)),
+                     (&quot;encoder&quot;, OneHotEncoder(handle_unknown=&quot;ignore&quot;, sparse_output=False))])
+ColumnTransformer([(&quot;numeric&quot;, numeric, NUMERIC_COLUMNS),
+                   (&quot;categorical&quot;, category, CATEGORICAL_COLUMNS)], remainder=&quot;drop&quot;)</pre><ul><li>Preprocessing is a step <i>inside</i> the pipeline, so <code>cross_val_score</code> and <code>RandomizedSearchCV</code> clone and refit it on each training fold. Validation folds never influence the medians, scaling or categories.</li><li><code>__init__</code> only stores <code>params</code>, and all learned state is created in <code>fit</code>. That is the scikit-learn contract that makes cloning safe.</li><li>The imputation strategies are read from <code>params.yaml</code> (written inline here for brevity).</li></ul></div>
+</section>
+
+<section id="steps">
+<h2>Results after each step</h2>
+<p>What each stage produced in the latest full run (<code>logs/project.log</code>, 5 Nov 2026). The run went from loading the CSV to saving the SHAP plot in about 71 seconds.</p>
+<table class="stack"><thead><tr><th>Step</th><th>What we did</th><th>Result</th><th>What it tells us</th></tr></thead><tbody>
+<tr><td>1. Ingestion</td><td>Loaded <code>credit_risk_dataset.csv</code></td><td>32,581 rows × 12 columns (11 attributes + <code>loan_status</code>); 7,108 defaults (21.8%)</td><td>About one in five loans defaulted, so the classes are imbalanced. PR-AUC matters, and the split must be stratified.</td></tr>
+<tr><td>2. Validation</td><td>Checked the rules from <code>params.yaml</code></td><td>165 duplicate rows. Missing values: employment length 895 (2.75%), interest rate 3,116 (9.56%). 5 rows with impossible ages (e.g. 123, 144). 2 rows with employment length of 123 years.</td><td>The data is mostly clean. The problems are clear entry errors plus missing values that can be imputed.</td></tr>
+<tr><td>3. Cleaning</td><td>Dropped duplicates, then rule breakers</td><td>32,581 → 32,416 → <b>32,409</b> rows; default rate 21.87%. Missing values kept.</td><td>Only 0.53% of rows removed. Imputation happens later inside the pipeline, to avoid leakage.</td></tr>
+<tr><td>4. Train/test split</td><td>80/20, stratified, seed 42</td><td>Train 25,927 (5,670 defaults); test 6,482 (1,418 defaults)</td><td>Both sets keep the same default rate. The test set is locked away until the end.</td></tr>
+<tr><td>5. Feature engineering</td><td>Log-income, impute, scale, one-hot</td><td>11 attributes → <b>27 model features</b> (8 numeric, 19 one-hot)</td><td>Everything the model and SHAP see. Refitted inside every CV fold.</td></tr>
+<tr><td>6. WOE / IV analysis</td><td>10 quantile bins, smoothing 0.5, on train only</td><td>Strong: loan grade 0.8782, loan-to-income 0.8765, interest rate 0.6648, income 0.4669, home ownership 0.3811. Medium: previous default 0.1486. Weak: intent 0.0906, amount 0.0874, employment 0.0656. Unpredictive: age 0.0125, credit history 0.0044.</td><td>Five attributes carry most of the signal. This is the traditional baseline to compare SHAP against.</td></tr>
+<tr><td>7. Score scale</td><td>600 points at 50:1, PDO 20; bands on PD</td><td>Cut-offs: Low ≥ 572.1, Moderate ≥ 537.2, High ≥ 511.6, Very High below that</td><td>Score, PD and rating are tied together by one formula.</td></tr>
+<tr><td>8. Logistic regression</td><td>3-fold CV on train, then fit and test</td><td>CV ROC-AUC 0.8770. Test: ROC-AUC 0.8769, PR-AUC 0.7248, precision 0.7624, recall 0.5726, F1 0.6540. Confusion matrix: 4,811 correct non-defaults, 253 false alarms, 606 missed defaulters, 812 caught.</td><td>A respectable baseline, but it misses 43% of defaulters.</td></tr>
+<tr><td>9. XGBoost tuning</td><td>Randomised search: 10 configurations × 3 folds = 30 fits</td><td>Best: 200 trees, depth 4, learning rate 0.2, subsample 0.9, colsample 0.9, min_child_weight 3. CV ROC-AUC <b>0.9455</b>.</td><td>A clear jump over the linear model on training folds alone.</td></tr>
+<tr><td>10. XGBoost on test</td><td>Scored the held-out 6,482</td><td>ROC-AUC <b>0.9523</b>, PR-AUC 0.9114, precision 0.9660, recall 0.7412, F1 0.8388. Confusion matrix: 5,027 correct non-defaults, 37 false alarms, 367 missed, 1,051 caught.</td><td>Compared with logistic regression: 239 fewer missed defaulters (606 → 367) and 216 fewer false alarms (253 → 37).</td></tr>
+<tr><td>11. Champion selection</td><td>Higher CV ROC-AUC wins</td><td>XGBoost (+0.0685 over LR), registered as <code>credit-risk-model</code> v1 @<code>champion</code>. CV-to-test gap: LR −0.0001, XGBoost +0.0068.</td><td>The tiny gaps show the choice did not overfit. The app now serves this version.</td></tr>
+<tr><td>12. SHAP global</td><td>Mean |SHAP| over the test set</td><td>Income 0.868, loan-to-income 0.799, interest rate 0.488, home = OWN 0.438, home = RENT 0.405, grade D 0.327, intent VENTURE 0.307, grade A 0.234, amount 0.232, intent HOMEIMPROVEMENT 0.191</td><td>The same leading drivers as IV, so the model learned sensible patterns.</td></tr>
+<tr><td>13. SHAP local</td><td>Explained the first test applicant</td><td>Base −1.375 + Σ SHAP −0.150 = −1.525 log-odds = PD 17.9%. Largest: loan-to-income −0.561, income +0.311.</td><td>Each decision can be broken down and checked feature by feature.</td></tr>
+<tr><td>14. Score and rating on test</td><td>Applied the scale to champion PDs</td><td>Scores 221–753. Observed default rate: Low 1.3% (2,989 applicants), Moderate 8.4% (1,554), High 18.2% (644), Very High 87.3% (1,295).</td><td>Rates rise in every band and each sits inside its own PD range.</td></tr>
+<tr><td>15. Extra checks for the report</td><td>Reloaded the models from MLflow and re-scored the same split</td><td>Accuracy LR 0.867 / XGBoost 0.938; Brier LR 0.102 / XGBoost 0.051. Logged ROC-AUC and PR-AUC reproduced exactly.</td><td>XGBoost's probabilities are better calibrated, and the run is reproducible.</td></tr>
+<tr><td>16. Tests and CI</td><td><code>pytest</code>; GitHub Actions on push or PR</td><td><b>13 passed</b> (5.5 s, re-run 8 Dec 2026). CI compiles, tests and builds the Docker image.</td><td>Feature engineering and scorecard logic are guarded against regressions.</td></tr>
+</tbody></table>
+<div class="incode"><h4>In the code · code behind each step</h4><table class="stack"><thead><tr><th>Step</th><th>Code</th><th>How it is achieved</th></tr></thead><tbody><tr><td>1. Ingestion</td><td><code>DataIngestion.run()</code></td><td><code>pd.read_csv</code> on <code>params['data']['raw_data_path']</code>. Raises <code>FileNotFoundError</code> if the file is missing, and logs the shape.</td></tr><tr><td>2. Validation</td><td><code>DataValidation.run()</code></td><td>Runs 11 checks in order: empty, required columns, duplicates, missing values, age, income, employment, categories, interest rate, credit history, loan amount. Empty data or missing columns raise an error. Rule breaks are only <i>logged</i>, with a count and sample rows, by <code>_log_validation_issues</code>.</td></tr><tr><td>3. Cleaning</td><td><code>remove_duplicates(), remove_invalid_records()</code></td><td><code>drop_duplicates()</code>, then one boolean <code>invalid_mask</code> built from the same thresholds. Each check on a nullable column is wrapped in <code>.notna()</code>, so a missing value is never counted as invalid.</td></tr><tr><td>4. Split</td><td><code>train_test_split(test_size=0.2, random_state=42, stratify=y)</code></td><td>Also creates <code>StratifiedKFold(n_splits=3, shuffle=True, random_state=42)</code>, used for the logistic regression CV score.</td></tr><tr><td>5. Features</td><td><code>FeatureEngineering.fit / transform</code></td><td>See the pipeline above. <code>get_feature_names_out()</code> returns the 27 names.</td></tr><tr><td>6. WOE / IV</td><td><code>WOETransformer(n_bins=10, smoothing=0.5).fit(X_train, y_train)</code></td><td><code>pd.qcut</code> learns bin edges with open outer bins. A groupby per bin counts goods and bads. WOE = ln(g/b) with smoothing and IV = Σ(g − b)·WOE. <code>get_iv()</code> is saved to <code>reports/information_value.csv</code>.</td></tr><tr><td>7. Score scale</td><td><code>CreditScorecard.from_params(params).rating_thresholds()</code></td><td>Converts each PD band edge into a score cut-off and prints it.</td></tr><tr><td>8. Logistic regression</td><td><code>cross_val_score(..., cv=cv, scoring=&#x27;roc_auc&#x27;).mean()</code></td><td>Then <code>fit</code> on all training rows, <code>evaluate_classification_model</code> on test, and logging of parameters, metrics, the SHAP background and the model to MLflow.</td></tr><tr><td>9. XGBoost tuning</td><td><code>optimize_xgboost() → RandomizedSearchCV(n_iter=10, cv=3, scoring=&#x27;roc_auc&#x27;, random_state=42)</code></td><td>The search space is read from <code>params.yaml</code> and passed as <code>model__*</code> keys. Returns <code>best_estimator_</code>, <code>best_score_</code> and <code>best_params_</code>.</td></tr><tr><td>10. Test evaluation</td><td><code>evaluate_classification_model(model, X_test, y_test)</code></td><td>AUCs from <code>predict_proba</code>. Precision, recall, F1 and the confusion matrix from <code>predict</code> (0.5).</td></tr><tr><td>11. Champion</td><td><code>max(candidates, key=cv_score); register_champion()</code></td><td><code>mlflow.register_model</code>, then <code>set_registered_model_alias(…, 'champion', version)</code>. The run is tagged <code>champion=true</code>.</td></tr><tr><td>12–13. SHAP</td><td><code>SHAPExplainer(best[&#x27;model&#x27;]).fit(X_train)</code></td><td><code>explain_global(X_test)</code> and <code>explain_customer(X_test.iloc[[0]])</code> write two CSVs, and <code>shap.summary_plot</code> writes the PNG.</td></tr><tr><td>14. Score and rating</td><td><code>probability_to_score(), score_to_rating()</code></td><td>In the project these run per applicant in <code>app.py</code>. The band table over the whole test set was computed by a separate analysis script for the report, not by <code>main.py</code>.</td></tr><tr><td>15. Extra checks</td><td><code>(not in the project code)</code></td><td>Accuracy and Brier score came from a separate script that reloaded the logged models from MLflow and used scikit-learn's <code>accuracy_score</code> and <code>brier_score_loss</code>.</td></tr><tr><td>16. Tests and CI</td><td><code>tests/*.py, .github/workflows/ci.yaml</code></td><td>9 test functions, one parametrized over 5 PD values, give 13 test cases. CI runs <code>pip install</code> → <code>compileall</code> → <code>pytest</code> → <code>docker build</code>.</td></tr></tbody></table></div>
+</section>
+
+<section id="score">
+<h2>From probability to credit score and rating</h2>
+<p>Scorecards speak in <b>odds</b>. If PD = 0.2, the good:bad odds are 0.8 / 0.2 = 4:1. The project fixes 600 points at odds of 50:1, and every 20 points (PDO, "points to double the odds") doubles the odds:</p>
+<div class="eq">odds = (1 − PD) / PD &nbsp;&nbsp;&nbsp; score = 600 + (20 / ln 2) · ln(odds / 50)</div>
+<p><b>Worked example</b> (the applicant in the chart): PD = 0.1787 → odds = 4.596 → ln(4.596 / 50) = −2.387 → score = 600 + 28.85 × (−2.387) ≈ <b>531</b>. PD is clipped to [0.0001, 0.9999] first, so the score is always finite.</p>
+<p>Ratings are defined on PD, and the band limits are pushed through the same formula to get score cut-offs. That way score, PD and rating can never disagree:</p>
+<table class="stack"><thead><tr><th>Rating</th><th>PD</th><th>Score</th><th class="n">Test applicants</th><th class="n">Defaults</th><th class="n">Observed rate</th></tr></thead><tbody>
+<tr><td>Low Risk</td><td>≤ 5%</td><td>≥ 572.1</td><td class="n">2,989</td><td class="n">40</td><td class="n">1.3%</td></tr>
+<tr><td>Moderate Risk</td><td>5–15%</td><td>537.2–572.1</td><td class="n">1,554</td><td class="n">131</td><td class="n">8.4%</td></tr>
+<tr><td>High Risk</td><td>15–30%</td><td>511.6–537.2</td><td class="n">644</td><td class="n">117</td><td class="n">18.2%</td></tr>
+<tr><td>Very High Risk</td><td>&gt; 30%</td><td>&lt; 511.6</td><td class="n">1,295</td><td class="n">1,130</td><td class="n">87.3%</td></tr>
+</tbody></table>
+<p class="mute">Every band's observed rate falls inside its own PD range, so the ratings hold up on applicants the model never saw.</p>
+<div class="incode"><h4>In the code · <code>src/scorecard/scorecard.py</code> (class <code>CreditScorecard</code>, condensed)</h4><pre>def probability_to_score(self, probability):
+    probability = np.clip(probability, 0.0001, 0.9999)
+    odds = (1 - probability) / probability            # good : bad
+    factor = self.pdo / np.log(2)                     # 20 / ln 2 = 28.85
+    return self.base_score + factor * np.log(odds / self.base_odds)
+
+def rating_thresholds(self):                          # PD band edges -&gt; score cut-offs
+    return [(float(self.probability_to_score(b[&quot;max_pd&quot;])), b[&quot;rating&quot;])
+            for b in self.rating_bands[:-1]] + [(-np.inf, self.rating_bands[-1][&quot;rating&quot;])]
+
+def score_to_rating(self, score):
+    for min_score, rating in self.rating_thresholds():   # best rating first
+        if score &gt;= min_score:
+            return rating</pre><ul><li>Base score, base odds, PDO and the PD bands all come from the <code>scorecard</code> section of <code>params.yaml</code> via <code>from_params</code>.</li><li>Because cut-offs are <i>derived</i> from the PD bands with the same formula, score and rating cannot disagree.</li><li><code>tests/test_scorecard.py</code> checks that PD = 1/51 (odds 50:1) gives exactly 600 and that doubling the odds adds exactly 20 points.</li></ul></div>
+</section>
+
+<section id="results">
+<h2>Results</h2>
+<div class="scroll"><table><thead><tr><th>Model</th><th class="n">CV ROC-AUC</th><th class="n">ROC-AUC</th><th class="n">PR-AUC</th><th class="n">Precision</th><th class="n">Recall</th><th class="n">F1</th><th class="n">Accuracy</th><th class="n">Brier</th></tr></thead><tbody>
+<tr><td>Logistic regression</td><td class="n">0.877</td><td class="n">0.877</td><td class="n">0.725</td><td class="n">0.762</td><td class="n">0.573</td><td class="n">0.654</td><td class="n">0.867</td><td class="n">0.102</td></tr>
+<tr><td><b>XGBoost (champion)</b></td><td class="n">0.945</td><td class="n">0.952</td><td class="n">0.911</td><td class="n">0.966</td><td class="n">0.741</td><td class="n">0.839</td><td class="n">0.938</td><td class="n">0.051</td></tr>
+</tbody></table></div>
+<p>At the 0.5 threshold, XGBoost flagged 1,088 applicants. 1,051 of them really defaulted, and it missed 367 of the 1,418 defaulters. Logistic regression missed 606 and raised 253 false alarms. CV and test ROC-AUC are close, so model selection did not overfit. PR-AUC is reported alongside ROC-AUC because defaults are the minority class.</p>
+<p><b>Information Value</b> (training set): loan grade 0.878, loan-to-income 0.877, interest rate 0.665, income 0.467 and home ownership 0.381 are strong. Previous default on file (0.149) is medium. Intent 0.091, amount 0.087 and employment length 0.066 are weak. Age 0.012 and credit history 0.004 are unpredictive.</p>
+<div class="incode"><h4>In the code · <code>src/models/evaluation.py</code></h4><pre>y_pred  = model.predict(X_test)                  # class at threshold 0.5
+y_proba = model.predict_proba(X_test)[:, 1]      # probability of default
+metrics = {
+    &quot;roc_auc&quot;:   roc_auc_score(y_test, y_proba),
+    &quot;pr_auc&quot;:    average_precision_score(y_test, y_proba),
+    &quot;precision&quot;: precision_score(y_test, y_pred),
+    &quot;recall&quot;:    recall_score(y_test, y_pred),
+    &quot;f1&quot;:        f1_score(y_test, y_pred),
+}
+cm = confusion_matrix(y_test, y_pred)</pre><ul><li>Ranking metrics (ROC-AUC, PR-AUC as average precision) use probabilities. Decision metrics use the 0.5 class prediction.</li><li><code>main.py</code> logs each metric to MLflow as <code>test_*</code>, logs the CV score as <code>cv_roc_auc</code>, and writes both into <code>reports/metrics.json</code>, the DVC metrics file.</li><li>The IV numbers come from <code>woe_transformer.get_iv()</code> (see step 6).</li></ul></div>
+</section>
+
+<section id="shap1">
+<h2>SHAP, level 1: the question it answers</h2>
+<p>The model says this applicant has a 17.9% chance of default. The applicant, the loan officer and a regulator all ask the same thing: <b>why?</b> Which facts about this person pushed the number up, which pushed it down, and by how much?</p>
+<p>For logistic regression you could read the coefficients. XGBoost is 200 trees, each splitting on different features at different thresholds, and nobody can read that. <b>SHAP (SHapley Additive exPlanations)</b> answers the question for any model. It gives every feature a number, its <b>SHAP value</b>, for this one prediction, so that:</p>
+<div class="eq">prediction = base value + SHAP(feature 1) + SHAP(feature 2) + … + SHAP(feature 27)</div>
+<p>The <b>base value</b> is what the model predicts on average, when it knows nothing specific about the applicant. Each SHAP value is how far that feature moved the prediction away from the average. A positive value pushes towards default and a negative value pushes away from it. The values always add up exactly to the prediction, which is why the method is called <i>additive</i>.</p>
+<div class="note"><b>Analogy.</b> Three friends share a taxi and the fare is ₹600. How much should each pay when their homes are at different distances? A fair rule looks at what the fare would be for every possible subset of riders and averages each person's extra cost. SHAP does the same with a prediction: the "fare" is the prediction minus the base value, and the "riders" are the features.</div>
+<div class="incode"><h4>In the code · <code>shap_explainer.py</code> → <code>explain_customer</code></h4><pre>shap_values = self.shap_values(X_customer.iloc[[0]])          # 1 x 27 array
+explanation = pd.DataFrame({&quot;feature&quot;: self.feature_names,
+                            &quot;shap_value&quot;: shap_values[0]})
+explanation[&quot;impact&quot;] = np.select(
+    [explanation[&quot;shap_value&quot;] &gt; 0, explanation[&quot;shap_value&quot;] &lt; 0],
+    [&quot;increases default risk&quot;, &quot;decreases default risk&quot;], default=&quot;no impact&quot;)
+explanation = explanation.sort_values(&quot;shap_value&quot;, key=abs, ascending=False)</pre><ul><li>One SHAP value per model feature. The sign becomes the plain-language label.</li><li>Sorted by absolute size, so the strongest reasons come first. <code>app.py</code> shows <code>explanation.head(10)</code>.</li></ul></div>
+</section>
+
+<section id="shapley">
+<h2>SHAP, level 2: Shapley values, step by step</h2>
+<p>The fair-sharing rule comes from cooperative game theory: Lloyd Shapley, 1953. Players form a team, and the team earns a payout. The <b>Shapley value</b> of a player is their <b>average marginal contribution</b> over every order in which the team could have been assembled.</p>
+<p>A small made-up example with 3 features (this is a toy, not your model): <b>Income (I)</b>, <b>Loan ratio (L)</b> and <b>Grade (G)</b>. Suppose we know the model's output, in "risk points", when only some features are known. That is the value v(S) of each coalition S. Edit any number and everything below recomputes.</p>
+<div class="calc" id="vin"></div>
+<p id="vsum" class="mute"></p>
+<div class="scroll"><table id="otab"></table></div>
+<table id="phi"></table>
+<p>How to read it. In the order I → L → G, Income joins first and moves the output from v(∅) to v(I). Loan ratio joins next and adds v(I,L) − v(I). Grade adds the rest. Do this for all 3! = 6 orders, then average each feature's column. Those averages are the Shapley values, and they always sum to v(all) − v(∅), which is the "total to share".</p>
+<p>The same thing as a formula, where n is the number of features and the sum runs over every coalition S that leaves out feature i:</p>
+<div class="eq">φ<sub>i</sub> = Σ<sub>S ⊆ F∖{i}</sub> [ |S|! (n − |S| − 1)! / n! ] · [ v(S ∪ {i}) − v(S) ]</div>
+<p>The weight in brackets is just the share of the n! orders in which exactly the members of S arrive before i. With n = 3 the weights are 1/3, 1/6, 1/6 and 1/3.</p>
+<h3>Why the Shapley value is "fair": its four properties</h3>
+<ul>
+<li><b>Efficiency:</b> the values add up to the total. In SHAP this is <i>local accuracy</i>: base value + Σ SHAP = prediction.</li>
+<li><b>Symmetry:</b> two features that contribute identically in every coalition get the same value.</li>
+<li><b>Dummy (null player):</b> a feature that never changes the output gets 0. In SHAP this is <i>missingness</i>.</li>
+<li><b>Additivity:</b> for a sum of models, such as the 200 trees of XGBoost, the SHAP values are the sums of each tree's SHAP values. This is exactly what lets TreeExplainer work tree by tree.</li>
+</ul>
+<p>Shapley values are the <b>only</b> attribution with all of these properties. Lundberg and Lee (2017) also proved <i>consistency</i>: if a model changes so a feature matters more, its SHAP value never goes down. Gain-based tree importance can violate that.</p>
+<div class="incode"><h4>In the code · where the Shapley values come from</h4><pre>self.explainer = shap.TreeExplainer(self.final_model)     # fit(), for XGBoost
+values = self.explainer.shap_values(self.transform(X))    # shap_values()</pre><ul><li>Your code never lists coalitions or join orders itself. The SHAP library computes the exact Shapley values with the TreeSHAP algorithm.</li><li>The toy calculator above does the brute-force version (all 3! orders) in JavaScript, to show what TreeSHAP's answer is equal to.</li></ul></div>
+</section>
+
+<section id="shap3">
+<h2>SHAP, level 3: from game theory to a model</h2>
+<p>To use Shapley values on a model, map the game onto it:</p>
+<table class="stack"><thead><tr><th>Game theory</th><th>SHAP on your model</th></tr></thead><tbody>
+<tr><td>Players</td><td>The 27 model features of one applicant</td></tr>
+<tr><td>Payout of the full team</td><td>The model's output for that applicant, in log-odds: −1.525</td></tr>
+<tr><td>Payout of the empty team</td><td>The base value E[f(X)], the average output: −1.375</td></tr>
+<tr><td>Payout of a coalition S</td><td>The expected output when the features in S are fixed to the applicant's values and the others are "unknown"</td></tr>
+<tr><td>Shapley value of a player</td><td>That feature's SHAP value for this applicant</td></tr>
+</tbody></table>
+<p>The subtle part is what "unknown" means: a model cannot simply run with a missing column. SHAP fills the unknown features with values from a <b>background distribution</b>, meaning real data, and averages the output. So a SHAP value always means "compared to the background". That is why the base value is an average prediction, and why <b>the choice of background matters</b>:</p>
+<ul>
+<li><b>TreeExplainer</b> (your XGBoost champion), with no data passed, uses the <i>tree-path-dependent</i> approach. The background is the training data as remembered inside the trees: each node stores how many training samples passed through it (its "cover"). That is why <code>fit()</code> needs no background for XGBoost.</li>
+<li><b>LinearExplainer</b> (used if logistic regression is champion) needs background data to know the feature means. Your code therefore logs 200 random training rows with every MLflow run (<code>shap_background_size: 200</code>). If you "fit" it on one customer, every value becomes 0, because the customer equals their own average. Your code refuses to do that.</li>
+</ul>
+<div class="incode"><h4>In the code · <code>SHAPExplainer.fit</code> and <code>main.py</code></h4><pre>def fit(self, X_background=None):
+    if self.requires_background:                            # LogisticRegression
+        if X_background is None or len(X_background) &lt; 2:
+            raise ValueError(&quot;... Fitting on a single customer makes every SHAP value zero.&quot;)
+        self.explainer = shap.LinearExplainer(self.final_model, self.transform(X_background))
+    else:                                                   # XGBoost
+        self.explainer = shap.TreeExplainer(self.final_model)   # background = tree covers
+
+# main.py -&gt; log_shap_background()
+background = X_train.sample(n=200, random_state=42)        # shap_background_size: 200
+mlflow.log_text(background.to_csv(index=False), &quot;shap/background_sample.csv&quot;)</pre><ul><li><code>requires_background</code> is simply <code>model_name == "LogisticRegression"</code>.</li><li>The background is stored as <i>raw</i> rows and passed through <code>transform</code> first, so it gets the same preprocessing as the model's inputs.</li><li><code>app.py</code> downloads <code>shap/background_sample.csv</code> from the champion's run only when <code>requires_background</code> is true.</li></ul></div>
+</section>
+
+<section id="compute">
+<h2>SHAP, level 4: how it is actually computed</h2>
+<p>The formula needs the output for every coalition. With 27 features that is 2<sup>27</sup> = 134,217,728 coalitions per applicant, times 6,482 test applicants. Brute force is hopeless, so SHAP has model-specific algorithms:</p>
+<table class="stack"><thead><tr><th>Explainer</th><th>For</th><th>How</th><th>Exact?</th></tr></thead><tbody>
+<tr><td><b>TreeExplainer</b> (used)</td><td>XGBoost, LightGBM, random forests</td><td>Walks each tree once and tracks, for every path, which fraction of coalitions would follow it. Runs in polynomial time: about T·L·D² for T trees, L leaves, depth D (Lundberg et al., 2020). The per-tree values are then added up (the additivity property).</td><td>Yes</td></tr>
+<tr><td><b>LinearExplainer</b> (fallback)</td><td>Logistic or linear regression</td><td>Closed form with independent features: φ<sub>i</sub> = β<sub>i</sub> · (x<sub>i</sub> − mean(x<sub>i</sub>)), the coefficient times how far the applicant is from the background mean.</td><td>Yes</td></tr>
+<tr><td>KernelExplainer (not used)</td><td>Any model</td><td>Samples coalitions and fits a weighted linear regression whose coefficients approximate the Shapley values. Slow.</td><td>Approximate</td></tr>
+</tbody></table>
+<div class="note"><b>Checked on your champion.</b> I recomputed the SHAP values with XGBoost's own built-in exact TreeSHAP (<code>pred_contribs=True</code>), and they are identical to your SHAP outputs for all 27 features, maximum difference 0.0. The true base value is −1.3751 log-odds (20.2% PD). One quirk: with shap 0.51 and xgboost 3.2, <code>explainer.expected_value</code> reports −1.2733, which is just the logit of XGBoost's stored <code>base_score</code> (0.2187), not the true average. Your code never uses <code>expected_value</code>, so none of your results change. If you ever draw a SHAP waterfall plot, take the base value from the booster's bias term instead.</div>
+<div class="incode"><h4>In the code · the check I ran (not part of the project)</h4><pre>booster = model.named_steps[&quot;model&quot;].get_booster()
+Xt = SHAPExplainer(model).transform(X_test)
+contrib = booster.predict(xgboost.DMatrix(Xt), pred_contribs=True)   # XGBoost&#x27;s own TreeSHAP
+# contrib[:, :-1] equals your SHAP values (max difference 0.0)
+# contrib[:, -1]  is the true base value, -1.3751 for every row</pre><ul><li>Use this snippet if an examiner asks how you know the SHAP values are exact.</li></ul></div>
+</section>
+
+<section id="units">
+<h2>SHAP, level 5: units, or why "log-odds"</h2>
+<p>XGBoost with <code>binary:logistic</code> doesn't add up probabilities. It adds up <b>log-odds</b> (the "margin"), then squashes the total into a probability with the sigmoid. TreeExplainer explains that raw margin, so your SHAP values are in log-odds:</p>
+<div class="eq">log-odds = ln( PD / (1 − PD) ) &nbsp;&nbsp;&nbsp; PD = 1 / (1 + e<sup>−log-odds</sup>)</div>
+<p><b>Check with your applicant:</b> base −1.3751 + sum of all 27 SHAP values (−0.1500) = −1.5251. Then 1 / (1 + e<sup>1.5251</sup>) = <b>0.1787 = 17.9%</b>, exactly the model's PD.</p>
+<p><b>Reading one value.</b> Adding φ to log-odds multiplies the default odds by e<sup>φ</sup>. The loan-to-income ratio's −0.561 multiplies the odds by e<sup>−0.561</sup> ≈ 0.57, cutting them by 43%. Income's +0.311 multiplies them by ≈ 1.36. In log-odds the effects add. In probability they do not, because the same φ moves PD more near 50% than near 1% or 99%. That's why explanations are kept in log-odds.</p>
+<div class="incode"><h4>In the code · <code>xgboost_model.py</code> and converting units</h4><pre>XGBClassifier(objective=&quot;binary:logistic&quot;, ...)   # trees are summed in log-odds, then sigmoid
+
+# converting back (illustration with your applicant&#x27;s numbers)
+log_odds = -1.3751 + (-0.1500)                    # base value + sum of SHAP values
+pd_ = 1 / (1 + np.exp(-log_odds))                 # 0.1787
+odds_factor = np.exp(-0.561)                      # 0.57: loan-to-income cuts default odds by 43%</pre><ul><li><code>TreeExplainer</code> explains XGBoost's raw margin by default, which is why the values in your CSVs are log-odds.</li><li><code>explain_customer</code> does not convert to probability. The conversion above is for interpretation only.</li></ul></div>
+</section>
+
+<section id="plots">
+<h2>SHAP, level 6: reading the three views</h2>
+<div class="two">
+<div>
+<h3>Local: one applicant (waterfall, top of page)</h3>
+<p>Start at the base value. Each bar is one feature's SHAP value, red pushing right (more risk) and blue pushing left. The last bar ends at the applicant's prediction. Your app shows the same information as a table of the 10 largest |SHAP| values, labelled "increases" or "decreases default risk".</p>
+<h3>Global: importance ranking</h3>
+<p>Take the absolute SHAP value of each feature for all 6,482 test applicants and average it. That is <code>mean_abs_shap</code> in <code>global_shap_importance.csv</code>. It says how much, on average, a feature moves predictions, regardless of direction.</p>
+<h3>Global and direction: the summary (beeswarm) plot</h3>
+<p>Each dot is one test applicant. The horizontal position is that feature's SHAP value for them, and the colour is the feature's value (red high, blue low). Features are sorted by importance. Read the income row: <b>blue dots far right</b> means low income raises risk a lot (up to about +7 log-odds), and red dots on the left means high income lowers it. Loan-to-income ratio is the reverse: high (red) pushes right. For home ownership = OWN, the red dots (owners) sit far left, so owning lowers risk strongly.</p>
+</div>
+<figure style="margin:0"><img src="shap_summary.png" alt="SHAP summary plot of the XGBoost champion on the test set, top 20 features" width="790" height="1000" loading="lazy"><figcaption class="cap">Your <code>shap_summary.png</code>, generated by <code>main.py</code>.</figcaption></figure>
+</div>
+<div class="incode"><h4>In the code · <code>explain_global</code> and <code>main.py</code></h4><pre>importance = pd.DataFrame({&quot;feature&quot;: self.feature_names,
+                           &quot;mean_abs_shap&quot;: np.abs(shap_values).mean(axis=0)}
+                          ).sort_values(&quot;mean_abs_shap&quot;, ascending=False)
+
+# main.py
+shap.summary_plot(shap_values, shap_explainer.transform(X_test),
+                  feature_names=shap_explainer.feature_names, show=False)
+plt.savefig(&quot;shap_summary.png&quot;, bbox_inches=&quot;tight&quot;)</pre><ul><li><code>explain_global</code> returns both the ranking and the raw SHAP matrix, so the beeswarm reuses it without recomputing.</li><li>The beeswarm colours come from the second argument, the transformed feature values.</li><li>The waterfall at the top of this guide was drawn for the guide from <code>customer_shap_explanation.csv</code>. The project itself doesn't produce a waterfall plot.</li></ul></div>
+</section>
+
+<section id="code">
+<h2>SHAP, level 7: what your code does</h2>
+<p><b><code>src/explainability/shap_explainer.py</code> — class <code>SHAPExplainer</code></b></p>
+<ol>
+<li><b><code>__init__</code></b> finds the feature-engineering step (<code>"features"</code>) and the <code>"model"</code> step inside the pipeline. It reads the 27 feature names from the fitted preprocessor. The <code>numeric__</code> and <code>categorical__</code> prefixes come from the ColumnTransformer's two branches.</li>
+<li><b><code>transform</code></b> runs raw applicant data through the <i>fitted</i> feature step (log-income, imputation, scaling, one-hot). SHAP must see exactly what the model sees, so explanations are of the 27 transformed features, not the 11 raw columns.</li>
+<li><b><code>fit</code></b> picks the explainer: <code>shap.TreeExplainer(model)</code> for XGBoost, or <code>shap.LinearExplainer(model, transformed_background)</code> for logistic regression. It raises an error if the background has fewer than 2 rows.</li>
+<li><b><code>shap_values</code></b> returns an (applicants × 27) array for the <i>default</i> class. It handles older SHAP versions that return one array per class (takes the last) and 3-D outputs (takes the last class).</li>
+<li><b><code>explain_global</code></b> averages |SHAP| per feature over the given data and sorts it.</li>
+<li><b><code>explain_customer</code></b> takes the first row, labels each value "increases default risk" (&gt; 0), "decreases default risk" (&lt; 0) or "no impact", and sorts by absolute size.</li>
+</ol>
+<pre>shap_explainer = SHAPExplainer(best["model"]).fit(X_train)       # main.py, step 12
+global_importance, shap_values = shap_explainer.explain_global(X_test)
+customer_explanation = shap_explainer.explain_customer(X_test.iloc[[0]])
+shap.summary_plot(shap_values, shap_explainer.transform(X_test),
+                  feature_names=shap_explainer.feature_names, show=False)</pre>
+<p><b>In <code>main.py</code></b>, <code>log_shap_background()</code> saves 200 random training rows to each MLflow run as <code>shap/background_sample.csv</code>. The champion is then explained on the test set, and three files are written.</p>
+<p><b>In <code>app.py</code></b>, <code>load_explainer()</code> is cached with <code>st.cache_resource</code> so it is built once. It downloads the background from the champion's MLflow run only if the model needs one; for XGBoost it doesn't. Each new applicant is turned into a one-row DataFrame, scored, and explained with <code>explain_customer</code>, and the top 10 rows are shown. Because the background travels with the model in MLflow, the app can explain any champion without access to the training data.</p>
+</section>
+
+<section id="yours">
+<h2>SHAP, level 8: what your SHAP results mean</h2>
+<h3>Global</h3>
+<table><thead><tr><th>Feature</th><th class="n">Mean |SHAP|</th></tr></thead><tbody id="gtab"></tbody></table>
+<ul>
+<li><b>Agreement with IV.</b> Income, loan-to-income ratio and interest rate lead both rankings, and age and credit-history length are weak in both. Two independent methods agreeing is strong evidence the model learned sensible patterns.</li>
+<li><b>One-hot splitting.</b> Loan grade is strong by IV (0.878) but appears in SHAP as separate columns (D 0.327, A 0.234, B 0.144, …). SHAP gives each column its own share, so a categorical attribute's total effect is spread out. Summing a category's columns gives a rough attribute-level view.</li>
+<li><b>The previous-default puzzle.</b> IV says medium (0.149), but SHAP gives ≈ 0.007 and 0.005. The reason is in your training data: every one of the 4,623 applicants with a previous default has loan grade C or worse, and none are in A or B. The grade (and its interest rate) already carries that information, so the trees split on grade and the flag adds almost nothing. IV looks at one attribute alone, while SHAP measures what the model actually uses given all the others.</li>
+<li><b>Correlated features share credit.</b> Income enters twice, raw (0.868) and as log-income (0.125). The two carry overlapping information, so SHAP divides the credit between them.</li>
+</ul>
+<h3>Local: the first test applicant</h3>
+<p>The applicant is 22, rents, earns 42,996 (training median 55,000), and has 3 years' employment. The loan is a personal loan of 4,800 at 11.03%, grade C, 11% of income (median 15%), with a previous default on file and a 4-year credit history.</p>
+<table class="stack"><thead><tr><th>Feature</th><th class="n">SHAP</th><th>Plain reading</th></tr></thead><tbody id="ltab"></tbody></table>
+<p><b>Note on one-hot "absent" features.</b> <code>loan_grade_A = +0.178</code> doesn't mean the applicant has grade A. They have grade C, so the column is 0. Not being in the safest grade raises risk compared with the average applicant, some of whom are grade A. Likewise, not being grade D lowers it. A SHAP value compares the applicant with the average, not with zero.</p>
+<div class="incode"><h4>In the code · outputs, and the check behind the previous-default finding</h4><pre>global_importance.to_csv(&quot;global_shap_importance.csv&quot;, index=False)        # main.py
+customer_explanation.to_csv(&quot;customer_shap_explanation.csv&quot;, index=False)
+
+# check I ran (not part of the project)
+pd.crosstab(X_train[&quot;cb_person_default_on_file&quot;], X_train[&quot;loan_grade&quot;])
+# Y row: A 0, B 0, C 2,655, D 1,490, E 358, F 90, G 30  (4,623 in total)</pre><ul><li>The base value −1.375 used in this section is XGBoost's bias term from the <code>pred_contribs</code> check, not <code>explainer.expected_value</code>.</li></ul></div>
+</section>
+
+<section id="limits">
+<h2>SHAP, level 9: limits to state honestly</h2>
+<ul>
+<li><b>It explains the model, not the world.</b> SHAP shows what drives the <i>prediction</i>, not what causes default. Lowering an applicant's interest rate would not necessarily make them safer.</li>
+<li><b>Correlated features.</b> Credit is split between correlated features (income and log-income, grade and previous default), and the split depends on the method.</li>
+<li><b>Background-relative.</b> Values are relative to the base value. A different background, such as a different population, gives different numbers.</li>
+<li><b>Log-odds, not percentage points.</b> A SHAP of +0.3 does not mean "+30%" or "+0.3 PD".</li>
+<li><b>Transformed features.</b> Explanations use scaled and one-hot features, and a categorical attribute is split across columns.</li>
+</ul>
+<div class="incode"><h4>In the code · why the limits arise</h4><pre>self.feature_names = list(self.feature_engineering.preprocessor.get_feature_names_out())
+# -&gt; &quot;numeric__person_income&quot;, ..., &quot;categorical__loan_grade_A&quot;, ...  (27 names)
+
+def transform(self, X):
+    return self.feature_engineering.transform(X)    # SHAP sees scaled, one-hot data</pre><ul><li><b>One-hot splitting</b> comes from <code>OneHotEncoder</code>: each category is its own column and gets its own SHAP value.</li><li><b>Correlated credit sharing</b> comes from <code>_create_features</code>, which adds <code>person_income_log</code> next to raw <code>person_income</code>.</li><li><b>Scaled values</b>: because numeric features are standardised, the beeswarm's colours are relative (low or high), not raw amounts.</li></ul></div>
+</section>
+
+<section id="mlops">
+<h2>Engineering and MLOps</h2>
+<table class="stack"><thead><tr><th>Tool</th><th>Role in your project</th></tr></thead><tbody>
+<tr><td><code>params.yaml</code></td><td>Single source of truth: paths, split, CV folds, metric, validation rules, imputation, XGBoost search space, scorecard parameters, SHAP background size.</td></tr>
+<tr><td>MLflow</td><td>Logs every run's parameters, metrics, model and SHAP background (SQLite store, <code>mlflow.db</code>). Registry model <code>credit-risk-model</code>, alias <code>champion</code> (v1), 12 runs in the experiment.</td></tr>
+<tr><td>DVC</td><td><code>dvc.yaml</code> declares the training stage with its code, data and params dependencies and its outputs (IV table, SHAP files, plot) and metrics. <code>dvc repro</code> reruns it only when something changed.</td></tr>
+<tr><td>pytest</td><td>13 tests. Feature engineering: log-income, imputation and encoding, cleaning matches validation. Scorecard: base odds give base score, doubling the odds adds 20 points, monotonicity, ratings match PD bands, WOE bins reused, missing and unseen values handled.</td></tr>
+<tr><td>GitHub Actions</td><td>On every push or PR to main: install pinned requirements, <code>compileall</code>, <code>pytest</code>, <code>docker build</code>.</td></tr>
+<tr><td>Docker + Streamlit</td><td>Python 3.11 image that runs the app, which loads the champion from the registry.</td></tr>
+</tbody></table>
+<div class="incode"><h4>In the code · MLOps pieces (condensed)</h4><pre># dvc.yaml
+stages:
+  train:
+    cmd: python main.py
+    deps: [main.py, data/raw/credit_risk_dataset.csv, src/data, src/features, src/models, ...]
+    params: [data, training, validation, feature_engineering, xgboost, scorecard]
+    outs: [reports/information_value.csv, global_shap_importance.csv, customer_shap_explanation.csv, shap_summary.png]
+    metrics: [reports/metrics.json]
+
+# main.py -&gt; register_champion()   (names come from params.yaml)
+version = mlflow.register_model(model_info.model_uri, &quot;credit-risk-model&quot;)
+MlflowClient().set_registered_model_alias(&quot;credit-risk-model&quot;, &quot;champion&quot;, version.version)
+
+# app.py -&gt; load_model()
+model = mlflow.sklearn.load_model(&quot;models:/credit-risk-model@champion&quot;)
+
+# config.py: MLFLOW_TRACKING_URI env var overrides params.yaml (sqlite:///mlflow.db)
+# ci.yaml: pip install -r requirements.txt -&gt; python -m compileall src -&gt; python -m pytest -&gt; docker build
+# Dockerfile: FROM python:3.11-slim ... CMD [&quot;streamlit&quot;, &quot;run&quot;, &quot;app.py&quot;, &quot;--server.port=8501&quot;]
+
+# tests/test_scorecard.py
+def test_doubling_odds_adds_pdo(scorecard):
+    diff = scorecard.probability_to_score(1 / 101) - scorecard.probability_to_score(1 / 51)
+    assert diff == pytest.approx(20)</pre><ul><li>The app never names a model version. It asks for whatever holds the <code>champion</code> alias, so retraining and re-registering updates the app with no code change.</li><li>DVC hashes the listed dependencies and parameter sections, so <code>dvc repro</code> skips the run when none of them changed.</li></ul></div>
+</section>
+
+<section id="viva">
+<h2>Likely viva questions</h2>
+<details><summary>Why SHAP and not XGBoost's built-in feature importance?</summary><p>Built-in importance (gain, split count) is global only, has no direction, and is not consistent: it can rank a feature lower even when the model relies on it more. SHAP is consistent, signed (raises or lowers risk), local (per applicant) and adds up exactly to the prediction.</p></details>
+<details><summary>Do the SHAP values really add up to the prediction?</summary><p>Yes. For the first test applicant: base −1.3751 + Σ SHAP (−0.1500) = −1.5251 log-odds = 17.9% PD, matching <code>predict_proba</code>. This is the efficiency or local-accuracy property.</p></details>
+<details><summary>What is the base value?</summary><p>The expected model output over the background (here, the training data recorded in the trees): −1.375 log-odds ≈ 20.2% PD. It is the prediction you would make knowing nothing about the applicant.</p></details>
+<details><summary>Why are SHAP values in log-odds?</summary><p>XGBoost sums tree outputs in log-odds and only then applies the sigmoid. Explaining the additive part keeps the explanation exactly additive. e<sup>φ</sup> is the factor by which a feature multiplies the default odds.</p></details>
+<details><summary>Why does LinearExplainer need background data but TreeExplainer doesn't?</summary><p>A linear SHAP value is β·(x − mean), so it needs the means. TreeExplainer's tree-path-dependent mode uses the training-sample counts stored in each tree node. The 200-row background is logged to MLflow so the app can explain a logistic champion without the dataset.</p></details>
+<details><summary>How is the global ranking computed, and on which data?</summary><p>Mean of |SHAP| per feature over the 6,482 test applicants, which explains behaviour on unseen data.</p></details>
+<details><summary>Why is previous default important by IV but not by SHAP?</summary><p>IV is univariate. In the training data all 4,623 applicants with a previous default are grade C–G, so grade and interest rate already carry the signal and the model hardly uses the flag. SHAP reflects what the model uses given the other features.</p></details>
+<details><summary>Is SHAP causal? Can a customer use it to improve their score?</summary><p>No. It explains the model's arithmetic, not cause and effect. It is still useful for review, audit and communicating reasons, but changing a feature need not change real risk.</p></details>
+<details><summary>How fast is it?</summary><p>TreeSHAP is exact and polynomial (about T·L·D²), so explaining all test applicants takes seconds instead of 2<sup>27</sup> model calls per applicant.</p></details>
+<details><summary>What would you improve?</summary><p>Group one-hot columns back into attributes for explanations, show plain-language reason codes in the app, add fairness analysis (age is an input), probability calibration and cost-based thresholds, out-of-time validation, drift monitoring, and a REST API.</p></details>
+</section>
+
+<section id="glossary">
+<h2>Glossary</h2>
+<table class="stack"><thead><tr><th>Term</th><th>Meaning</th></tr></thead><tbody>
+<tr><td>PD</td><td>Probability of default, P(loan_status = 1 | applicant)</td></tr>
+<tr><td>Odds / log-odds</td><td>PD/(1−PD) for default odds (the scorecard uses good:bad odds, the inverse); log-odds = ln of default odds</td></tr>
+<tr><td>PDO</td><td>Points to double the odds (20)</td></tr>
+<tr><td>WOE / IV</td><td>Weight of Evidence per bin, ln(%good/%bad); Information Value, one attribute's overall predictive power</td></tr>
+<tr><td>ROC-AUC</td><td>Probability that a random defaulter is ranked riskier than a random non-defaulter</td></tr>
+<tr><td>PR-AUC</td><td>Area under precision–recall, informative when the positive class is rare</td></tr>
+<tr><td>Brier score</td><td>Mean squared error of the probabilities; lower is better calibrated</td></tr>
+<tr><td>Shapley value</td><td>A player's average marginal contribution over all join orders</td></tr>
+<tr><td>SHAP value</td><td>A feature's Shapley value for one prediction, relative to the base value</td></tr>
+<tr><td>Base value</td><td>Average model output over the background data</td></tr>
+<tr><td>Background data</td><td>Reference data used to fill in "unknown" features</td></tr>
+<tr><td>Champion alias</td><td>MLflow registry pointer to the model version the app serves</td></tr>
+</tbody></table>
+<p class="mute">Sources behind the methods: Shapley (1953); Lundberg &amp; Lee, NeurIPS 2017; Lundberg et al., Nature Machine Intelligence 2020; Siddiqi (2006) for scorecards. All numbers are from your project's MLflow runs and output files.</p>
+</section>
+</div></main>
+<script>
+{
+const nm={"numeric__loan_percent_income":["Loan-to-income ratio","Loan to inc."],"numeric__person_income":["Income","Income"],"categorical__loan_intent_HOMEIMPROVEMENT":["Intent = home improvement","Intent HOMEIMP."],"numeric__person_age":["Age","Age"],"categorical__person_home_ownership_RENT":["Home = RENT","RENT"],"categorical__loan_grade_A":["Grade = A","Grade A"],"numeric__person_emp_length":["Employment length","Emp. length"],"categorical__loan_grade_D":["Grade = D","Grade D"],"numeric__loan_int_rate":["Interest rate","Int. rate"],"categorical__person_home_ownership_OWN":["Home = OWN","OWN"],"categorical__loan_intent_VENTURE":["Intent = venture","VENTURE"],"numeric__loan_amnt":["Loan amount","Amount"],"numeric__person_income_log":["Log income","Log income"]};
+const L=[["numeric__loan_percent_income",-0.5606747,"11% of income vs 15% median: small loan for this income lowers risk (odds ×0.57)"],["numeric__person_income",0.31078988,"42,996 is below the 55,000 median: raises risk (odds ×1.36)"],["categorical__loan_intent_HOMEIMPROVEMENT",-0.2936691,"Not a home-improvement loan, an intent the model treats as riskier"],["numeric__person_age",0.27808815,"Age 22 vs median 26: raises risk"],["categorical__person_home_ownership_RENT",0.17898683,"Renter: raises risk"],["categorical__loan_grade_A",0.17841387,"Not in the safest grade A (grade C): raises risk"],["numeric__person_emp_length",-0.16061875,"3 years' employment: lowers risk, combined with the other values"],["categorical__loan_grade_D",-0.15600535,"Not grade D: lowers risk"]];
+const rest=-0.15003127-L.reduce((a,r)=>a+r[1],0), base=-1.3751242;
+const f=v=>(v>0?"+":"")+v.toFixed(3);
+document.getElementById("ltab").innerHTML=L.map(r=>`<tr><td>${nm[r[0]][0]} <code>${r[0]}</code></td><td class="n ${r[1]>0?'up':'down'}">${f(r[1])}</td><td>${r[2]}</td></tr>`).join("")+`<tr><td>19 other features</td><td class="n ${rest>0?'up':'down'}">${f(rest)}</td><td>Includes previous default = Y at only +0.003</td></tr><tr><td><b>Base + all 27</b></td><td class="n"><b>−1.525</b></td><td>= 17.9% PD → score 531 → High Risk</td></tr>`;
+const G=[["numeric__person_income",0.868],["numeric__loan_percent_income",0.799],["numeric__loan_int_rate",0.488],["categorical__person_home_ownership_OWN",0.438],["categorical__person_home_ownership_RENT",0.405],["categorical__loan_grade_D",0.327],["categorical__loan_intent_VENTURE",0.307],["categorical__loan_grade_A",0.234],["numeric__loan_amnt",0.232],["categorical__loan_intent_HOMEIMPROVEMENT",0.191]];
+document.getElementById("gtab").innerHTML=G.map(r=>`<tr><td>${nm[r[0]][0]}<div style="height:6px;margin-top:4px;border-radius:3px;background:var(--ink);opacity:.75;width:${(r[1]/0.868*100).toFixed(1)}%"></div></td><td class="n">${r[1].toFixed(3)}</td></tr>`).join("");
+
+// waterfall
+const s=document.getElementById("wfs");
+const rows=[["Base value (average applicant)",null,base]].concat(L.map(r=>[r[0],r[1]]),[["19 other features",rest]]);
+const draw=()=>{const W=s.clientWidth,H=s.clientHeight;if(!W)return;const sm=W<520;
+const lw=sm?96:Math.min(230,W*.32),pad=sm?44:64,x0=lw+8,x1=W-pad,top=34,bot=50;
+const n=rows.length+1,rh=(H-top-bot)/n;let cum=base;const pts=[];
+for(const r of rows){if(r[1]===null){pts.push([r[0],base,base,0]);continue}const a=cum;cum+=r[1];pts.push([r[0],a,cum,r[1]])}
+pts.push(["Prediction",cum,cum,0]);
+const lo=-2.05,hi=-1.15,X=v=>x0+(v-lo)/(hi-lo)*(x1-x0);
+const pr=v=>1/(1+Math.exp(-v));let o="";
+for(const t of [-2,-1.8,-1.6,-1.4,-1.2]){const x=X(t);o+=`<line x1="${x}" x2="${x}" y1="${top-6}" y2="${H-bot+4}" stroke="var(--line)"/><text x="${x}" y="${H-bot+20}" font-size="12" text-anchor="middle" fill="var(--mute)">${t}</text>${sm?"":`<text x="${x}" y="${top-12}" font-size="12" text-anchor="middle" fill="var(--mute)">${(pr(t)*100).toFixed(1)}%</text>`}`}
+o+=`<text x="${(x0+x1)/2}" y="${H-12}" font-size="12" text-anchor="middle" fill="var(--mute)">log-odds of default${sm?"":" (top axis: PD)"}</text>`;
+pts.forEach((p,i)=>{const y=top+i*rh,cy=y+rh/2,h=Math.min(rh*.62,26);const lab=i===0?(sm?"Base":p[0]):i===pts.length-1?(sm?"Prediction":"Prediction: 17.9% PD"):(nm[p[0]]?nm[p[0]][sm?1:0]:p[0]);
+o+=`<text x="${lw}" y="${cy+4}" font-size="${sm?11:13}" text-anchor="end" fill="var(--ink)" font-weight="${i===0||i===pts.length-1?700:500}">${lab}</text>`;
+if(i===0||i===pts.length-1){o+=`<circle cx="${X(p[1])}" cy="${cy}" r="6" fill="var(--ink)"/><text x="${X(p[1])+12}" y="${cy+4}" font-size="12" fill="var(--ink)">${p[1].toFixed(3)}</text>`}
+else{const a=X(Math.min(p[1],p[2])),b=X(Math.max(p[1],p[2])),c=p[3]>0?"var(--up)":"var(--down)";
+o+=`<rect class="bar" x="${a}" y="${cy-h/2}" width="${Math.max(2,b-a)}" height="${h}" rx="3" fill="${c}"/>`;
+const right=p[3]>0||a-50<x0,tx=right?b+6:a-6;o+=`<text x="${tx}" y="${cy+4}" font-size="12" text-anchor="${right?'start':'end'}" fill="${c}" font-weight="700">${f(p[3])}</text>`;
+if(i<pts.length-1){const ny=cy+rh;o+=`<line x1="${X(p[2])}" x2="${X(p[2])}" y1="${cy+h/2}" y2="${ny-h/2}" stroke="var(--mute)" stroke-dasharray="2 3"/>`}}
+if(i===0){o+=`<line x1="${X(base)}" x2="${X(base)}" y1="${cy+6}" y2="${cy+rh-13}" stroke="var(--mute)" stroke-dasharray="2 3"/>`}});
+s.innerHTML=o};
+const ro=new ResizeObserver(draw);ro.observe(s);
+
+// Shapley calculator (toy)
+const P=["I","L","G"],names={I:"Income",L:"Loan ratio",G:"Grade"};
+const keys=["","I","L","G","IL","IG","LG","ILG"],V={"":20,I:26,L:14,G:24,IL:18,IG:30,LG:16,ILG:22};
+const k=set=>P.filter(p=>set.includes(p)).join("");
+const vin=document.getElementById("vin");
+vin.innerHTML=keys.map(c=>`<label for="v_${c||'0'}">v(${c?c.split('').join(','):'∅'})<input id="v_${c||'0'}" type="number" step="1" value="${V[c]}" data-k="${c}"></label>`).join("");
+const perms=[["I","L","G"],["I","G","L"],["L","I","G"],["L","G","I"],["G","I","L"],["G","L","I"]];
+const calc=()=>{for(const i of vin.querySelectorAll("input")){const x=parseFloat(i.value);V[i.dataset.k]=isFinite(x)?x:0}
+const sums={I:0,L:0,G:0};let rowsH="";
+for(const pm of perms){let have="",cells={};for(const p of pm){const nw=k(have+p);cells[p]=V[nw]-V[have];have=nw;sums[p]+=cells[p]}
+rowsH+=`<tr><td>${pm.join(" → ")}</td>${P.map(p=>`<td class="n">${f(cells[p]).replace(".000","")}</td>`).join("")}</tr>`}
+document.getElementById("otab").innerHTML=`<thead><tr><th>Join order</th>${P.map(p=>`<th class="n">${names[p]} adds</th>`).join("")}</tr></thead><tbody>${rowsH}<tr><td><b>Average = Shapley value</b></td>${P.map(p=>`<td class="n"><b>${f(sums[p]/6)}</b></td>`).join("")}</tr></tbody>`;
+const tot=P.reduce((a,p)=>a+sums[p]/6,0);
+document.getElementById("phi").innerHTML=`<tbody><tr><td>Check: sum of Shapley values</td><td class="n"><b>${f(tot)}</b></td><td>= v(I,L,G) − v(∅) = ${V.ILG} − ${V[""]} = ${(V.ILG-V[""]).toFixed(0)}</td></tr></tbody>`;
+document.getElementById("vsum").textContent="Toy numbers. v(∅) plays the role of the base value, v(I,L,G) the full prediction.";};
+vin.addEventListener("input",calc);calc();
+}
+</script>
+</body>
+</html>

@@ -74,11 +74,14 @@ class DataValidation:
             logger.warning(f"Found {duplicates} duplicate rows")
             
     def _check_missing_values(self):
-        missing_values = self.df.isnull().sum()
-        missing_values = missing_values[missing_values > 0]
-        missing_values = missing_values.to_frame()
-        missing_values['missing_percent'] = (missing_values/len(self.df))*100
-        missing_values.rename(columns = {0:"missing_count"}, inplace=True)
+        missing_count = self.df.isnull().sum()
+        missing_count = missing_count[missing_count > 0]
+        missing_values = pd.DataFrame(
+            {
+                "missing_count": missing_count,
+                "missing_percent": (missing_count / len(self.df)) * 100,
+            }
+        )
         if not missing_values.empty:
             logger.warning(
                 f"Missing values detected:\n{missing_values}"
@@ -120,6 +123,7 @@ class DataValidation:
         invalid_employment = self.df[
             (self.df["person_emp_length"]<0)
             | (self.df["person_emp_length"]>self.max_emp_length)
+            | (self.df["person_emp_length"]>self.df["person_age"])
         ]
 
         self._log_validation_issues(

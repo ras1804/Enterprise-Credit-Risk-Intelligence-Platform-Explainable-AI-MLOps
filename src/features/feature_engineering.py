@@ -3,13 +3,12 @@ import logging
 import numpy as np
 import pandas as pd
 
+from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import FunctionTransformer
 from sklearn.preprocessing import OneHotEncoder
 from sklearn.preprocessing import StandardScaler
-from sklearn.base import BaseEstimator, TransformerMixin
 
 logger = logging.getLogger(__name__)
 
@@ -18,6 +17,11 @@ class FeatureEngineering(BaseEstimator, TransformerMixin):
     """
     Responsible for transforming validated data into
     machine-learning-ready features.
+
+    Follows the scikit-learn estimator contract: ``__init__`` only
+    stores hyper-parameters, and all learned state (the fitted
+    ``preprocessor``) is created in ``fit``. This keeps the
+    transformer safe to ``clone`` inside cross-validation.
     """
 
     NUMERIC_COLUMNS = [
@@ -41,28 +45,33 @@ class FeatureEngineering(BaseEstimator, TransformerMixin):
     def __init__(self, params: dict):
         self.params = params
 
-        numeric_strategy = self.params[
-            "feature_engineering"
-        ]["missing_values"]["numeric_strategy"]
+    # ----------------------------------------------------------
+    # Pre-processing construction
+    # ----------------------------------------------------------
 
-        self.numeric_pipeline = Pipeline(
+    def _build_preprocessor(self) -> ColumnTransformer:
+
+        missing_config = self.params["feature_engineering"]["missing_values"]
+
+        numeric_pipeline = Pipeline(
             steps=[
                 (
                     "imputer",
-                    SimpleImputer(strategy=numeric_strategy),
+                    SimpleImputer(
+                        strategy=missing_config["numeric_strategy"]
+                    ),
                 ),
-                (
-                    "scaler",
-                    StandardScaler(),
-                ),
+                ("scaler", StandardScaler()),
             ]
         )
 
-        self.categorical_pipeline = Pipeline(
+        categorical_pipeline = Pipeline(
             steps=[
                 (
                     "imputer",
-                    SimpleImputer(strategy="most_frequent"),
+                    SimpleImputer(
+                        strategy=missing_config["categorical_strategy"]
+                    ),
                 ),
                 (
                     "encoder",
@@ -74,21 +83,21 @@ class FeatureEngineering(BaseEstimator, TransformerMixin):
             ]
         )
 
-        self.preprocessor = ColumnTransformer(
+        return ColumnTransformer(
             transformers=[
-                (
-                    "numeric",
-                    self.numeric_pipeline,
-                    self.NUMERIC_COLUMNS,
-                ),
+                ("numeric", numeric_pipeline, self.NUMERIC_COLUMNS),
                 (
                     "categorical",
-                    self.categorical_pipeline,
+                    categorical_pipeline,
                     self.CATEGORICAL_COLUMNS,
                 ),
             ],
             remainder="drop",
         )
+
+    # ----------------------------------------------------------
+    # Data cleaning (rule based, applied before the split)
+    # ----------------------------------------------------------
 
     def remove_duplicates(
         self,
@@ -107,11 +116,7 @@ class FeatureEngineering(BaseEstimator, TransformerMixin):
             (duplicate_count / len(df)) * 100,
         )
 
-        df = (
-            df
-            .drop_duplicates()
-            .reset_index(drop=True)
-        )
+        df = df.drop_duplicates().reset_index(drop=True)
 
         logger.info(
             "Dataset shape after duplicate removal: %s",
@@ -124,67 +129,61 @@ class FeatureEngineering(BaseEstimator, TransformerMixin):
         self,
         df: pd.DataFrame,
     ) -> pd.DataFrame:
+        """
+        Drop records that break the business rules defined in the
+        ``validation`` section of params.yaml. These are the same
+        rules that ``DataValidation`` reports on.
+
+        Missing values are *not* treated as invalid; they are
+        imputed later inside the model pipeline.
+        """
 
         logger.info("Checking for invalid records to remove.")
 
         initial_rows = len(df)
 
-        min_age = self.params["validation"]["min_age"]
-        max_age = self.params["validation"]["max_age"]
-        min_income = self.params["validation"]["min_income"]
-        max_emp_length = self.params["validation"]["max_emp_length"]
-        max_interest_rate = self.params["validation"]["max_interest_rate"]
-        min_loan_amount = self.params["validation"]["min_loan_amount"]
+        rules = self.params["validation"]
+
+        emp_length = df["person_emp_length"]
+        int_rate = df["loan_int_rate"]
+        cred_hist = df["cb_person_cred_hist_length"]
 
         invalid_mask = (
-            (df["person_age"] < min_age)
-            | (df["person_age"] > max_age)
-
-            | (df["person_income"] < min_income)
-
+            (df["person_age"] < rules["min_age"])
+            | (df["person_age"] > rules["max_age"])
+            | (df["person_income"] < rules["min_income"])
             | (
-                df["person_emp_length"].notna()
+                emp_length.notna()
                 & (
-                    df["person_emp_length"]
-                    > max_emp_length
+                    (emp_length < 0)
+                    | (emp_length > rules["max_emp_length"])
+                    | (emp_length > df["person_age"])
                 )
             )
-
             | (
-                df["loan_int_rate"].notna()
+                int_rate.notna()
                 & (
-                    df["loan_int_rate"]
-                    > max_interest_rate
+                    (int_rate < 0)
+                    | (int_rate > rules["max_interest_rate"])
                 )
             )
-
+            | (df["loan_amnt"] < rules["min_loan_amount"])
             | (
-                df["loan_amnt"]
-                < min_loan_amount
-            )
-
-            | (
-                df["cb_person_cred_hist_length"].notna()
+                cred_hist.notna()
                 & (
-                    (df["cb_person_cred_hist_length"] < 0)
-                    | (
-                        df["cb_person_cred_hist_length"]
-                        > df["person_age"]
-                    )
+                    (cred_hist < 0)
+                    | (cred_hist > df["person_age"])
                 )
             )
         )
 
-        invalid_count = invalid_mask.sum()
+        invalid_count = int(invalid_mask.sum())
 
         if invalid_count == 0:
             logger.info("No invalid records found.")
             return df
 
-        df = (
-            df.loc[~invalid_mask]
-            .reset_index(drop=True)
-        )
+        df = df.loc[~invalid_mask].reset_index(drop=True)
 
         logger.warning(
             "Removed %d invalid records (%.2f%% of dataset).",
@@ -199,6 +198,10 @@ class FeatureEngineering(BaseEstimator, TransformerMixin):
 
         return df
 
+    # ----------------------------------------------------------
+    # Feature creation
+    # ----------------------------------------------------------
+
     def _create_features(
         self,
         X: pd.DataFrame,
@@ -206,29 +209,28 @@ class FeatureEngineering(BaseEstimator, TransformerMixin):
 
         X = X.copy()
 
-        X["person_income_log"] = np.log1p(
-            X["person_income"]
-        )
+        X["person_income_log"] = np.log1p(X["person_income"])
 
         return X
+
+    # ----------------------------------------------------------
+    # scikit-learn API
+    # ----------------------------------------------------------
 
     def fit(
         self,
         X: pd.DataFrame,
-        y = None,
+        y=None,
     ):
 
-        logger.info(
-            "Fitting feature engineering pipeline."
-        )
+        logger.info("Fitting feature engineering pipeline.")
 
         X = self._create_features(X)
 
+        self.preprocessor = self._build_preprocessor()
         self.preprocessor.fit(X)
 
-        logger.info(
-            "Feature engineering pipeline fitted successfully."
-        )
+        logger.info("Feature engineering pipeline fitted successfully.")
 
         return self
 
@@ -237,29 +239,16 @@ class FeatureEngineering(BaseEstimator, TransformerMixin):
         X: pd.DataFrame,
     ) -> pd.DataFrame:
 
-        logger.info(
-            "Transforming dataset."
-        )
-
         X = self._create_features(X)
 
         X_transformed = self.preprocessor.transform(X)
 
-        feature_names = self.preprocessor.get_feature_names_out()
-
         return pd.DataFrame(
             X_transformed,
-            columns=feature_names,
+            columns=self.get_feature_names_out(),
             index=X.index,
         )
 
+    def get_feature_names_out(self, input_features=None):
 
-    # def fit_transform(
-    #     self,
-    #     X: pd.DataFrame,
-    #     y=None,
-    # ) -> pd.DataFrame:
-
-    #     self.fit(X,y)
-
-    #     return self.transform(X)
+        return self.preprocessor.get_feature_names_out()

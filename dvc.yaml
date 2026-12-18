@@ -1,0 +1,33 @@
+# Single-stage pipeline matching the code that exists today.
+# main.py runs ingestion -> validation -> cleaning -> training ->
+# model selection -> SHAP in one process.
+stages:
+  train:
+    cmd: python main.py
+    deps:
+      - main.py
+      - data/raw/credit_risk_dataset.csv
+      - src/data
+      - src/features
+      - src/models
+      - src/scorecard
+      - src/explainability
+    params:
+      - data
+      - training
+      - validation
+      - feature_engineering
+      - xgboost
+      - scorecard
+    outs:
+      - reports/information_value.csv:
+          cache: false
+      - global_shap_importance.csv:
+          cache: false
+      - customer_shap_explanation.csv:
+          cache: false
+      - shap_summary.png:
+          cache: false
+    metrics:
+      - reports/metrics.json:
+          cache: false

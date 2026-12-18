@@ -26,7 +26,7 @@ def build_xgboost_pipeline(params: dict) -> Pipeline:
 
     pipeline = Pipeline(
         steps=[
-            ("feature_engineering", feature_engineering),
+            ("features", feature_engineering),
             ("model", model),
         ]
     )

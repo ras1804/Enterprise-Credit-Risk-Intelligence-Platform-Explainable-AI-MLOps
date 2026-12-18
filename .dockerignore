@@ -1,0 +1,13 @@
+myenv/
+.venv/
+venv/
+.git/
+.github/
+.dvc/cache/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+logs/
+notebooks/
+data/
+tests/

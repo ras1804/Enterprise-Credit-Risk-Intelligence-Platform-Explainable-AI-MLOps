@@ -1,0 +1,12 @@
+feature,information_value
+loan_grade,0.8782416869647068
+loan_percent_income,0.8765037378173156
+loan_int_rate,0.6648486388495485
+person_income,0.4669303533109053
+person_home_ownership,0.3811214075575394
+cb_person_default_on_file,0.14861037937176866
+loan_intent,0.09058029709272294
+loan_amnt,0.08734978470251342
+person_emp_length,0.06561955818482022
+person_age,0.012479121592895383
+cb_person_cred_hist_length,0.004409908339402313
